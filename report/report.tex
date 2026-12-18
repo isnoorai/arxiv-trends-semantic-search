@@ -1,0 +1,551 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usepackage{parskip}
+\usepackage[hidelinks]{hyperref}
+\usetikzlibrary{arrows.meta, positioning}
+
+\setlist{nosep, leftmargin=1.4em}
+\graphicspath{{../results/figures/}}
+
+\title{\vspace{-1.5cm}\large\bfseries Research Trend Analytics and Semantic Search\\on arXiv Scientific Papers}
+\author{\normalsize Aidaraly Nuraiym \and \normalsize Rauza Ramazanova}
+\date{\normalsize CSS 439 --- Distributed Big Data Systems \\ Instructor: Kamila Orynbekova \\ \today}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+
+\vspace{-0.8cm}
+
+\section*{1. Problem and Objectives}
+
+arXiv is where computer science is published first, and the rate is accelerating: in
+the data we collected, October 2026 produced five times the papers of January 2022.
+Three problems follow. Keyword search misses relevant work, because a paper written
+about \emph{autonomous vehicles} never answers a search for \emph{self-driving cars}.
+Nobody can see the shape of the field, because that needs aggregating hundreds of
+thousands of records. And the analysis outgrows one machine --- embedding every
+abstract is a quarter of an hour of CPU work for the cheap model and more than a day
+for the good one.
+
+We set out to do five things: build an end-to-end distributed pipeline on real
+hardware; measure how research areas grow and shrink; provide semantic search that
+matches by meaning; demonstrate the benefit of distribution by measuring it rather
+than asserting it; and make the whole system reproducible from one repository.
+
+\section*{2. Dataset and Collection}
+
+We did not use a ready-made dataset. We collected the metadata ourselves through
+arXiv's official OAI-PMH interface, which is built for bulk harvesting. We rejected
+HTML scraping, which needs one request per paper and which arXiv asks users not to
+do, and the arXiv search API, which is capped at 30{,}000 results per query. The
+metadata is released under CC0, so reuse is unrestricted; we collect metadata only,
+never the PDF files.
+
+The harvester is a 120-line Python program using only the standard library. It
+requests one month at a time, follows OAI-PMH resumption tokens until that month is
+complete, waits three seconds between requests to respect the stated rate limit, and
+retries on HTTP 503. Each month is written to its own file and an already-collected
+month is skipped, so the harvest survives interruption --- which it needed twice
+during the overnight run.
+
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+Records harvested & 682{,}154 \\
+Size on disk & 1.1 GB, 58 monthly JSON Lines files \\
+Harvest window & January 2022 -- October 2026 \\
+Fields per record & 12 (id, title, abstract, authors, categories, dates, DOI, licence) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{The date trap.} OAI-PMH filters by the date a record was \emph{last modified},
+not by the date a paper was \emph{published}. The very first record of our test
+harvest was a paper from March 2015 that arrived inside the January 2022 batch,
+because its record had been revised. Treating the batch month as the publication
+month would have relabelled years of older work as recent and invented a growth trend
+that does not exist. We store both dates and compute every trend on the creation date
+taken from the record itself. Measured on the full harvest, \textbf{36{,}282 records
+(5.3\%) were published before our study period} and were removed. The same effect
+explains why later monthly batches are larger: they contain revisions of older
+papers, not only new submissions.
+
+Our study period ends in October 2026, the last complete month, so that a partial
+month does not appear as a collapse at the end of every chart.
+
+\section*{3. Architecture}
+
+\begin{center}
+\begin{tikzpicture}[
+  node distance=5mm,
+  box/.style={draw, rounded corners=2pt, align=center, font=\footnotesize,
+              minimum height=8mm, inner xsep=3pt},
+  >={Stealth[length=4pt]}]
+\node[box] (a) {arXiv API\\OAI-PMH};
+\node[box, right=of a] (b) {HDFS\\2 DataNodes};
+\node[box, right=of b, very thick] (c) {Spark\\clean, aggregate};
+\node[box, right=of c] (d) {Iceberg\\tables by year};
+\node[box, right=of d] (e) {Embeddings\\inside Spark};
+\node[box, right=of e] (f) {Results\\charts, search};
+\draw[->] (a) -- (b); \draw[->] (b) -- (c); \draw[->] (c) -- (d);
+\draw[->] (d) -- (e); \draw[->] (e) -- (f);
+\end{tikzpicture}
+\end{center}
+
+\textbf{The cluster is two physical machines.} The NameNode and one DataNode run on
+laptop A (Hadoop 3.5.0, Java 17, macOS arm64), which is also the Spark driver. A
+second DataNode runs on laptop B (Hadoop 3.4.1, Java 11), a different machine with a
+different Hadoop and a different Java. They form one HDFS cluster over the
+NameNode's RPC port 8020. We bind the NameNode to \texttt{0.0.0.0} rather than
+\texttt{localhost}, disable the reverse-DNS hostname check for DataNode registration,
+and set \texttt{dfs.replication=2} so every block has a copy on each machine. The
+version difference is tolerated because a DataNode only has to satisfy
+\texttt{dfs.datanode.min.supported.namenode.version}, which both versions do.
+
+\textbf{Tools.} Hadoop HDFS 3.5.0 / 3.4.1 for raw storage; Apache Spark 4.1.2
+(DataFrames and Spark SQL) for all core processing; Apache Iceberg 1.12 for data
+management; Spark MLlib Word2Vec for the full-corpus embedding, with MiniLM through
+\texttt{transformers} as a quality comparison; Python 3 for the harvester and the
+charts. Pandas and Matplotlib are used only to draw the final figures from the seven
+result CSV files, as the course requirements specify.
+
+\textbf{Where distributed computing is used, and why.} In \emph{storage}, HDFS splits
+the monthly files into blocks and places two replicas across the two DataNodes, so
+Spark reads different parts of the data in parallel and survives the loss of either
+machine. In \emph{processing}, Spark partitions the records across executors to parse
+dates, derive fields and aggregate by year and category; Section 5.6 measures what
+that buys. In the \emph{AI stage}, the embedding model runs inside Spark, so each
+executor embeds its own partition --- distributed batch inference, and the heaviest
+step in the pipeline. Search is a Spark job too: the query vector is broadcast to
+every executor, cosine similarity is computed inside each partition, and only the top
+matches return to the driver.
+
+\section*{4. Implementation}
+
+The pipeline is ten numbered steps, each runnable on its own.
+\texttt{00\_env.sh} pins the environment, including \texttt{SPARK\_LOCAL\_IP} (see
+Section 5.3) and the HDFS URI read from the live configuration.
+\texttt{01} creates \texttt{/arxiv/\{raw,processed,warehouse\}} in HDFS and uploads the
+58 monthly files. \texttt{02} reads the JSON with an explicit schema --- declaring it
+saves a full extra pass over 1.1~GB and keeps the column types from drifting --- then
+parses dates, derives the year, month, author count and \texttt{cs.*} category list,
+checks for duplicates, filters to the study period and writes Parquet partitioned by
+year. \texttt{03} produces seven summary tables in Spark SQL. \texttt{04} builds the
+Iceberg table and demonstrates its data-management features. \texttt{05} vectorises
+every abstract inside Spark and \texttt{06} searches them. \texttt{07} runs the nine
+timed experiment runs. \texttt{08} and \texttt{09} draw the figures in this report and
+\texttt{10} derives the additional query tables.
+
+The cluster itself is brought up by two scripts,
+\texttt{cluster/cluster\_master.sh} on laptop A and \texttt{cluster/cluster\_worker.sh}
+on laptop B; neither uses SSH, for the reason given in Appendix A.
+
+\section*{5. Results}
+
+\subsection*{5.1 Data quality}
+
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+& Records & \\
+\midrule
+Harvested & 682{,}154 & \\
+Distinct arXiv ids & 682{,}154 & \\
+\textbf{Duplicate rows} & \textbf{0} & 0.0\% \\
+Published before 2022 & 36{,}282 & 5.3\% \\
+Empty title or abstract & 0 & 0.0\% \\
+\midrule
+\textbf{Clean records} & \textbf{645{,}872} & 94.7\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+We expected duplicates and found none. The reason is structural: \texttt{datestamp}
+records a single last-modified date, so each record falls into exactly one monthly
+batch however many times the paper was revised. We kept the check in the pipeline
+because the absence of duplicates is a result, not an assumption.
+
+\subsection*{5.2 Research trends}
+
+\begin{center}
+\includegraphics[width=0.52\textwidth]{01_papers_per_month.png}
+\end{center}
+
+Volume grew from 80{,}483 papers in 2022 to 198{,}064 in the ten months of 2026 --- a
+factor of 2.46. That growth is exactly why the next figure reports \emph{shares}
+rather than counts: measured in papers, almost every area is growing.
+
+\begin{center}
+\includegraphics[width=0.52\textwidth]{02_category_share.png}
+\end{center}
+
+\textbf{The clearest finding is the rise of \texttt{cs.AI}}, from 17.45\% of CS papers
+in 2022 to 30.76\% in 2026, a gain of 13.3 percentage points. Nothing else comes
+close. \texttt{cs.CL}, the language category, gained 4.0 points.
+
+The counter-intuitive result is that \textbf{machine learning and computer vision lost
+share} --- \texttt{cs.LG} from 34.84\% to 29.63\%, \texttt{cs.CV} from 23.75\% to
+19.77\%. Neither shrank in absolute terms; both roughly doubled. What changed is that
+the field around them grew faster, and papers increasingly label themselves
+\texttt{cs.AI}. A count-based chart would have shown both rising and hidden this
+entirely. We note the obvious caveat: a category is an author-chosen label, so part of
+this movement is relabelling rather than a change of subject.
+
+\begin{center}
+\includegraphics[width=0.48\textwidth]{04_authors_per_year.png}
+\end{center}
+
+Teams grew: mean authors per paper rose from 4.22 to 4.93, and the 90th percentile
+from 7 to 9. The largest paper in the set has 3{,}435 authors. The median, however,
+never moved off 4 in any year --- so the typical paper did not change at all, and the
+rise in the mean is the top tail stretching.
+
+At the same time the \emph{other} tail stretched. Single-author papers sat between
+5.7\% and 6.3\% of the total for four consecutive years, then jumped to 9.1\% in 2026
+--- 17{,}942 papers, nearly double the previous year in absolute terms (Figure B.2). The field is
+becoming both more collaborative and more solo at once. Our data can establish that
+the break happened; it cannot explain it, and we did not run a formal change-point
+test.
+
+Removing the growth trend with a centred twelve-month rolling average leaves a clear
+within-year pattern. October runs 21\% above trend and January 17\% below, with
+secondary peaks in March (+13\%) and May (+11\%), as Figure B.1 shows. Those months
+line up with the submission deadlines of the major machine-learning and vision
+conferences: the academic calendar is visible in the upload data.
+
+\textbf{Metadata is thinning.} Two measures of how well connected a paper is both fall
+across the window.
+
+\begin{center}
+\begin{tabular}{lrrrrr}
+\toprule
+& 2022 & 2023 & 2024 & 2025 & 2026 \\
+\midrule
+Cross-listed outside CS & 21.3\% & 19.3\% & 17.5\% & 15.7\% & 14.5\% \\
+Carries a published DOI & 19.2\% & 16.2\% & 14.8\% & 12.4\% & 7.3\% \\
+Mean abstract length (chars) & 1{,}189 & 1{,}215 & 1{,}244 & 1{,}285 & 1{,}369 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Part of the DOI decline is publication lag --- a 2026 preprint has not had time to
+appear in a venue --- but the fall is already clear by 2024, so lag is not the whole
+explanation. The cross-listing decline has no such excuse: as computer science grew to
+two and a half times its size, it became proportionally less connected to mathematics,
+physics and statistics. Abstracts, meanwhile, grew about 15\% longer.
+
+\subsection*{5.3 The two-machine cluster}
+
+Appendix A records the three failures we had to solve to get two laptops into one
+HDFS cluster; each is a property of real distributed systems rather than a bug in our
+code. The verified end state, from \texttt{hdfs dfsadmin -report} and \texttt{hdfs fsck /}:
+
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+Live DataNodes & 2 \\
+Configured capacity & 920.86 GB \\
+Total blocks & 160 \\
+Average block replication & 2.0 \\
+Under-replicated blocks & 0 \\
+Missing replicas & 0 \\
+Filesystem status & HEALTHY \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Fault tolerance, observed rather than staged.} During a later Spark run,
+laptop B went to sleep. The driver logged
+\texttt{DataStreamer Exception \dots\ datanode 0 \dots\ is bad}, then
+\texttt{Abandoning block}, then \texttt{Excluding datanode 172.20.10.6}, and the job
+completed from the surviving replica with no data loss. This is the behaviour
+replication factor 2 exists to provide, and we did not have to simulate it.
+
+\subsection*{5.4 Semantic search}
+
+Every abstract is turned into a vector and compared by cosine similarity. Vectors are
+stored normalised, so the similarity is a plain dot product.
+
+We implemented two methods and the comparison decided the design.
+
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+& Spark MLlib Word2Vec & MiniLM (\texttt{transformers}) \\
+\midrule
+Papers embedded & 645{,}872 (all) & 5{,}000 (sample) \\
+Vector dimensions & 200 & 384 \\
+Wall-clock time & 879.5 s & 698 s \\
+Throughput & \textbf{734 papers/s} & 7.2 papers/s \\
+Full corpus, projected & about 15 minutes & about 25.6 hours \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+MiniLM gives the better search quality --- it is a pretrained sentence model and
+understands word order, which a bag-of-vectors average does not. At 7.2 papers per
+second on a laptop CPU, however, the full corpus would take more than a day, so
+Word2Vec, trained inside Spark on our own abstracts, is what runs over all 645{,}872
+papers. Reporting the trade-off is the point: the hundred-fold throughput difference
+is why the cheaper model was chosen, not an accident.
+
+\textbf{The demonstration.} The query \emph{``can we trust what a model says about its
+own reasoning''} is plain English and perfectly clear to a human.
+
+\begin{center}
+\begin{tabular}{lp{10.2cm}}
+\toprule
+Keyword search & \textbf{0} of 645{,}872 papers contain all six content words. \\
+\midrule
+Semantic, 0.721 & Evaluating the False Trust Engendered by LLM Explanations \\
+Semantic, 0.715 & When LLM Rationales Become User-Facing: Effects on Trust Perception,
+                  Decision-Making, and Reliance \\
+Semantic, 0.711 & Limitations on Accurate, Trusted, Human-level Reasoning \\
+Semantic, 0.711 & Trust Modelling and Verification Using Event-B \\
+Semantic, 0.701 & Revealing AI Reasoning Increases Trust but Crowds Out Unique
+                  Human Knowledge \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+None of the five shares all the query words, which is precisely why exact matching
+returns nothing and why the semantic index is worth building.
+
+\subsection*{5.5 Iceberg: time travel and schema evolution}
+
+The table is loaded in two batches, which creates two snapshots.
+
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+& Snapshot id & Rows in the table & 2026 papers visible \\
+\midrule
+After load 1 (2022--2024) & 7020505366940742553 & 295{,}833 & 0 \\
+After load 2 (2025--2026) & 6932693552707363891 & 645{,}872 & 198{,}064 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Querying \texttt{VERSION AS OF} the first snapshot returns the table exactly as it was
+then: the same query for 2026 papers answers zero, after the append. This is what
+makes an experiment repeatable --- the input can be pinned to a snapshot rather than
+described in prose.
+
+Schema evolution: adding the \texttt{embedding} and \texttt{embedded\_at} columns took
+the table from 17 columns to 19 and \textbf{rewrote zero rows}. Iceberg tracks columns
+by id, so the existing data files are untouched and the new column reads back as
+\texttt{NULL} for every pre-existing row --- confirmed on all 645{,}872.
+
+The table is partitioned by \texttt{years(created\_date)} using hidden partitioning:
+there is no separate year column and no query mentions one, yet a filter on a date
+range still skips the partitions it does not need. Appends are atomic, so a Spark job
+that fails part-way cannot leave a half-written partition behind --- which a plain
+Parquet directory cannot promise.
+
+\subsection*{5.6 The scaling experiment}
+
+The same cleaning job was run nine times: three data volumes, three executor counts.
+
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+Data & 1 executor & 2 executors & 4 executors \\
+\midrule
+10\% \quad (64{,}527 records)  & 11.4 s & 8.4 s  & 7.8 s \\
+50\% \quad (323{,}267 records) & 28.5 s & 17.9 s & 15.5 s \\
+100\% \;\, (645{,}872 records) & 51.6 s & 31.5 s & 24.8 s \\
+\midrule
+Speed-up at 4 executors & \multicolumn{3}{r}{1.46$\times$ \quad 1.84$\times$ \quad 2.08$\times$} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{center}
+\includegraphics[width=0.48\textwidth]{06_scaling_speedup.png}
+\end{center}
+
+Distribution helps, and it helps sub-linearly: four executors give 2.08$\times$, not
+4$\times$. The more interesting result is that \textbf{the speed-up improves as the
+data grows} --- 1.46$\times$ at 10\% of the data, 2.08$\times$ at 100\%. Spark pays a
+fixed cost per job for JVM startup, planning and shuffling, and on small inputs that
+cost is most of the runtime. The executors in this experiment also share one laptop's
+cores, memory bandwidth and single disk, so the limit is shuffle and I/O rather than
+CPU --- which is exactly why a production cluster adds machines and not only
+executors. Reporting where distribution does \emph{not} pay is part of the result: on
+64{,}000 records this pipeline would run perfectly well on one core.
+
+\section*{6. Limitations}
+
+\begin{itemize}
+  \item \textbf{arXiv is preprints.} Everything here is a submission trend, not a
+        peer-reviewed publication trend, and the two can diverge.
+  \item \textbf{The dataset is CS-related, not CS-primary.} The \texttt{cs} set
+        includes papers cross-listed into computer science whose main category is
+        elsewhere. We keep the primary category so either reading is possible, but the
+        headline counts are the broader one.
+  \item \textbf{2026 is ten months, not twelve.} Annual figures for 2026 are not
+        comparable to full years; the monthly series is.
+  \item \textbf{Category labels are author-chosen.} The shift towards \texttt{cs.AI}
+        partly reflects how authors label their work, not only what the work is about.
+        Both are real changes in the field, but they are not the same change.
+  \item \textbf{No control group.} We measured computer science only, so we cannot say
+        whether these trends are specific to CS or are happening across all of science.
+  \item \textbf{Two nodes is a small cluster.} HDFS genuinely spans two machines, but
+        the Spark executors all run on the driver's machine, so the scaling experiment
+        measures multi-core parallelism rather than multi-machine parallelism.
+  \item \textbf{Search quality is not measured.} We show examples side by side with
+        keyword search and we report the throughput difference between the two models;
+        we did not build a labelled relevance set, so we cannot report precision.
+\end{itemize}
+
+\section*{7. Conclusions}
+
+The pipeline runs end to end: 682{,}154 records collected from arXiv's official API,
+645{,}872 cleaned and stored in HDFS across two physical machines and in Iceberg,
+aggregated with Spark SQL, embedded inside Spark, and searched by meaning.
+
+The analysis produced results that a count-based approach would have missed. The share
+of CS papers tagged \texttt{cs.AI} rose from 17.4\% to 30.8\% in four years while
+machine learning and computer vision both lost share despite growing in absolute
+terms. Research teams and solo authorship grew at the same time, while the median
+paper stayed at four authors throughout. And as the field grew, its metadata thinned:
+cross-listing outside CS fell from 21.3\% to 14.5\%.
+
+On the systems side, the distributed claims were tested rather than assumed. The
+cluster reports average block replication 2.0 with zero missing blocks across two
+machines running different Hadoop versions; it survived the loss of a DataNode
+mid-job without data loss; and four executors made the cleaning job 2.08$\times$
+faster, not four times, with the advantage smaller on smaller inputs --- which is the
+honest shape of the result and the reason the experiment was worth running.
+
+\section*{Reproducing this project}
+
+All code is in \texttt{project/pipeline} and \texttt{cluster}. Bring the cluster up
+first, then run the pipeline:
+
+\begin{verbatim}
+# laptop A (NameNode + DataNode + Spark driver)
+bash cluster/cluster_master.sh up
+bash cluster/cluster_master.sh report      # confirms 2 live DataNodes
+
+# laptop B (DataNode only)
+MASTER_IP=<ip-of-A> bash cluster/cluster_worker.sh up
+
+# the pipeline, from laptop A
+bash 01_ingest.sh                          # raw data into HDFS
+bash run.sh 02_clean.py                    # cleaning
+bash run.sh 03_aggregate.py                # the seven summary tables
+bash run.sh 04_iceberg.py                  # Iceberg, time travel, schema evolution
+bash run.sh 05_embed.py --method word2vec  # full corpus
+bash run.sh 06_search.py                   # semantic vs keyword search
+bash 07_experiment.sh                      # the nine timed runs
+python3 08_charts.py                       # figures 01-06
+python3 pipeline/09_paper_figures.py       # figures 07-12 (from project/)
+\end{verbatim}
+
+
+\appendix
+\section*{Appendix A. Engineering log}
+
+Three failures stood between us and a two-machine HDFS cluster. Each is a property of
+real distributed systems rather than a defect in our code, so we record them.
+
+\begin{itemize}
+  \item \textbf{The campus network blocks peer traffic.} With the macOS firewall
+        already disabled on both machines, \texttt{nc -z} to port 8020 was refused.
+        The two laptops were also on different subnets (172.20.x and 172.18.x) even
+        while apparently joined to the same SSID. We moved the cluster onto a phone
+        hotspot, where the two machines share one subnet and can address each other.
+  \item \textbf{A moving IP address kills a running Spark job.} Our first full
+        Word2Vec run died after fourteen minutes with
+        \texttt{Failed to connect to /172.20.10.8:55007}: Spark's BlockManager had
+        bound to a Wi-Fi address that no longer existed. Pinning
+        \texttt{SPARK\_LOCAL\_IP=127.0.0.1} in \texttt{00\_env.sh} fixed it, because
+        the driver and executors are on one machine even though HDFS is not.
+  \item \textbf{Replication is not retroactive.} After adding the second DataNode,
+        \texttt{hdfs fsck} reported 102 under-replicated blocks: those blocks had been
+        written with a stored replication target of 3 from an earlier configuration.
+        \texttt{hdfs dfs -setrep -R 2} on the data directories cleared them.
+\end{itemize}
+
+\textbf{Why the cluster scripts do not use SSH.} Hadoop's \texttt{start-dfs.sh} tries
+to SSH to the addresses in its slaves file, which on a changing hotspot address hangs
+and leaves a stale NameNode holding the metadata lock --- the symptom is
+\texttt{Cannot set priority of namenode process}. Each of our scripts therefore starts
+only the daemons it owns, directly, with \texttt{hdfs -{}-daemon start}; reads the
+existing \texttt{dfs.namenode.name.dir} out of the live configuration rather than
+assuming it; and refuses to run if the metadata directory is missing.
+
+\textbf{Why \texttt{transformers} is called directly.} Importing
+\texttt{sentence\_transformers} crashed the Python process outright. Testing each
+dependency in turn showed \texttt{numpy}, \texttt{scipy}, \texttt{sklearn},
+\texttt{tokenizers} and \texttt{transformers} all importing cleanly, which narrowed
+the fault to the library itself. Enabling Spark's Python fault handler produced a
+stack trace ending in \texttt{tensorflow/pywrap\_tensorflow.py}: the
+\texttt{transformers} library probes for TensorFlow and imports it when present, and
+the TensorFlow build in this environment segfaults on import. Setting
+\texttt{USE\_TF=0} removed the probe and the crash.
+
+\section*{Appendix B. Additional figures}
+
+\begin{center}
+\includegraphics[width=0.60\textwidth]{07_seasonality.png}
+\end{center}
+
+\textbf{Figure B.1.} Monthly volume against its own centred twelve-month trend,
+averaged over 2022--2026. October is the busiest month by a wide margin.
+
+\begin{center}
+\includegraphics[width=0.56\textwidth]{08_solo_break.png}
+\end{center}
+
+\textbf{Figure B.2.} Single-author papers per year. Four flat years, then the 2026
+break.
+
+\begin{center}
+\includegraphics[width=0.56\textwidth]{03_category_growth.png}
+\end{center}
+
+\textbf{Figure B.3.} Percentage-point change in share by category, 2022 to 2026.
+
+\begin{center}
+\includegraphics[width=0.60\textwidth]{10_growth_multiple.png}
+\end{center}
+
+Growth multiple by category, 2022 to 2026. cs.AI grew 4.3$\times$ against a field
+average of 2.46$\times$; cs.SI grew only 1.05$\times$. Every category grew, which is
+why Section 5.2 reports shares.
+
+\begin{center}
+\includegraphics[width=0.60\textwidth]{11_indexed_change.png}
+\end{center}
+
+The same series indexed to 2022 = 100, which makes the divergence between the fastest
+and slowest categories directly readable.
+
+\begin{center}
+\includegraphics[width=0.60\textwidth]{12_concentration.png}
+\end{center}
+
+Concentration of the label space. The effective number of categories per year fell
+from 9.85 to 9.24 while the mean number of \texttt{cs.*} tags per paper barely moved
+(1.55 to 1.56): papers are not carrying more labels, but the labels they carry are
+drawn from a slightly narrower set.
+
+\begin{center}
+\includegraphics[width=0.60\textwidth]{09_growth_share.png}
+\end{center}
+
+Share of all new category tags added between 2022 and 2026 that went to each category.
+cs.AI alone accounts for 25.4\% of the 184{,}510 new tags.
+
+
+\end{document}

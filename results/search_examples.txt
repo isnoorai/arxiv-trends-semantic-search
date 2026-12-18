@@ -1,0 +1,208 @@
+Semantic search over 645872 arXiv papers
+
+
+##############################################################################
+QUERY: training models when labelled data is scarce
+##############################################################################
+
+==============================================================================
+SEMANTIC SEARCH — matches by meaning
+==============================================================================
+ 1. 0.805  Improving Semi-supervised Deep Learning by using Automatic Thresholding to Deal with Out o
+      eess.IV   2022-11-03
+      Semi-supervised learning (SSL) leverages both labeled and unlabeled
+      data for training models when the labeled data is limited and the
+      unlabeled data is vast. Frequently, the unlabeled data is more widely
+      available than t...
+
+ 2. 0.804  Towards Practical Few-shot Federated NLP
+      cs.CL   2023-08-19
+      Transformer-based pre-trained models have emerged as the predominant
+      solution for natural language processing (NLP). Fine-tuning such pre-
+      trained models for downstream tasks often requires a considerable
+      amount of labele...
+
+ 3. 0.803  Combining Public Human Activity Recognition Datasets to Mitigate Labeled Data Scarcity
+      cs.CV   2023-06-23
+      The use of supervised learning for Human Activity Recognition (HAR) on
+      mobile devices leads to strong classification performances. Such an
+      approach, however, requires large amounts of labeled data, both for
+      the initial t...
+
+ 4. 0.797  Self-Training of Handwritten Word Recognition for Synthetic-to-Real Adaptation
+      cs.CV   2022-06-30
+      Performances of Handwritten Text Recognition (HTR) models are largely
+      determined by the availability of labeled and representative training
+      samples. However, in many application scenarios labeled samples are
+      scarce or co...
+
+ 5. 0.795  FATE: A Prompt-Tuning-Based Semi-Supervised Learning Framework for Extremely Limited Label
+      cs.CV   2025-04-14
+      Semi-supervised learning (SSL) has achieved significant progress by
+      leveraging both labeled data and unlabeled data. Existing SSL methods
+      overlook a common real-world scenario when labeled data is extremely
+      scarce, poten...
+
+
+==============================================================================
+KEYWORD SEARCH — papers containing all of: training, models, when, labelled, data, scarce
+==============================================================================
+ 1. Self-supervised Pre-training Helps Retinal Disease Progression Modelling Most When Data Is
+      cs.CV   2026-09-11
+      Modelling how a disease progresses over time requires longitudinal
+      imaging cohorts, which are scarce and small, whereas cross-sectional
+      data -- one image per participant -- is abundant. Self-supervised pre-
+      training on su...
+
+ 2. FreqCondNorm: Towards Cross-domain Predictive Maintenance through a Frequency-Conditioned 
+      cs.AI   2026-09-17
+      Deep learning predictive maintenance models suffer from poor
+      transferability across machines and operating conditions, especially
+      when labelled data are scarce and signals span five orders of
+      magnitude in sampling freque...
+
+ 3. A WDLoRA-Based Multimodal Generative Framework for Clinically Guided Corneal Confocal Micr
+      cs.CV   2026-03-16
+      Corneal Confocal Microscopy (CCM) is a sensitive tool for assessing
+      small-fiber damage in Diabetic Peripheral Neuropathy (DPN), yet the
+      development of robust, automated deep learning-based diagnostic models
+      is limited by...
+
+ 4. Towards foundation-style models for energy-frontier heterogeneous neutrino detectors via s
+      hep-ex   2026-08-12
+      Accelerator-based neutrino physics is entering an energy-frontier
+      regime in which interactions reach the TeV scale and produce
+      exceptionally dense, overlapping detector signatures. In this regime,
+      event interpretation be...
+
+ 5. The Curse of Multilinguality in Lexical Normalization
+      cs.CL   2026-08-27
+      Lexical normalization rewrites the noisy, non-standard words that fill
+      user-generated text (tmrw, u, gr8) into their standard forms. Because
+      labelled data is scarce for most languages, a popular shortcut is to
+      train a si...
+
+
+  keyword search found 5 papers containing every query word; semantic search ranked all 645872 by meaning.
+
+
+##############################################################################
+QUERY: making neural networks run on phones and small devices
+##############################################################################
+
+==============================================================================
+SEMANTIC SEARCH — matches by meaning
+==============================================================================
+ 1. 0.804  Running hardware-aware neural architecture search on embedded devices under 512MB of RAM
+      cs.AR   2026-06-12
+      This document proposes a novel approach to hardware-aware neural
+      architecture search (HW NAS) that considers the resources available on
+      the computing platform running it, enabling its execution on various
+      embedded device...
+
+ 2. 0.794  DistrEdge: Speeding up Convolutional Neural Network Inference on Distributed Edge Devices
+      cs.DC   2022-02-08
+      As the number of edge devices with computing resources (e.g., embedded
+      GPUs, mobile phones, and laptops) increases, recent studies
+      demonstrate that it can be beneficial to collaboratively run
+      convolutional neural network...
+
+ 3. 0.787  Enabling Deep Learning on Edge Devices
+      cs.LG   2022-10-06
+      Deep neural networks (DNNs) have succeeded in many different
+      perception tasks, e.g., computer vision, natural language processing,
+      reinforcement learning, etc. The high-performed DNNs heavily rely on
+      intensive resource c...
+
+ 4. 0.786  MatchNAS: Optimizing Edge AI in Sparse-Label Data Contexts via Automating Deep Neural Netw
+      cs.LG   2024-02-21
+      Recent years have seen the explosion of edge intelligence with
+      powerful Deep Neural Networks (DNNs). One popular scheme is training
+      DNNs on powerful cloud servers and subsequently porting them to mobile
+      devices after bei...
+
+ 5. 0.784  An affordable hardware-aware neural architecture search for deploying convolutional neural
+      cs.LG   2026-06-15
+      Hardware-aware neural architecture search (HW-NAS) allows the
+      integration of Convolutional Neural Networks (CNNs) in
+      microcontrollers devices by automatically designing neural
+      architectures that can fit prearranged hardw...
+
+
+==============================================================================
+KEYWORD SEARCH — papers containing all of: making, neural, networks, phones, small, devices
+==============================================================================
+ 1. Making Acoustic Side-Channel Attacks on Noisy Keyboards Viable with LLM-Assisted Spectrogr
+      cs.CR   2025-04-15
+      The large integration of microphones into devices increases the
+      opportunities for Acoustic Side-Channel Attacks (ASCAs), as these can
+      be used to capture keystrokes' audio signals that might reveal
+      sensitive information. ...
+
+ 2. Deploying and Evaluating Multiple Deep Learning Models on Edge Devices for Diabetic Retino
+      eess.IV   2025-06-14
+      Diabetic Retinopathy (DR), a leading cause of vision impairment in
+      individuals with diabetes, affects approximately 34.6% of diabetes
+      patients globally, with the number of cases projected to reach 242
+      million by 2045. Tr...
+
+ 3. RECAST: Reparameterized, Compact weight Adaptation for Sequential Tasks
+      cs.CV   2025-03-14
+      Incremental learning aims to adapt to new sets of categories over time
+      with minimal computational overhead. Prior work often addresses this
+      task by training efficient task-specific adaptors that modify frozen
+      layer weigh...
+
+
+  keyword search found 3 papers containing every query word; semantic search ranked all 645872 by meaning.
+
+
+##############################################################################
+QUERY: can we trust what a model says about its own reasoning
+##############################################################################
+
+==============================================================================
+SEMANTIC SEARCH — matches by meaning
+==============================================================================
+ 1. 0.721  Evaluating the False Trust Engendered by LLM Explanations
+      cs.HC   2026-05-15
+      Large Language Models (LLMs) and Large Reasoning Models (LRMs) are
+      increasingly used for critical tasks, yet they provide no guarantees
+      about the correctness of their solutions. Users must decide whether to
+      trust the mod...
+
+ 2. 0.715  When LLM Rationales Become User-Facing: Effects on Trust Perception, Decision-Making, and 
+      cs.HC   2026-06-24
+      Large language models (LLMs) increasingly show step-by-step reasoning
+      rationales alongside their answers, turning reasoning from an internal
+      model capability into a user-facing interface feature. Yet it is
+      unclear whethe...
+
+ 3. 0.711  Limitations on Accurate, Trusted, Human-level Reasoning
+      cs.LG   2026-05-07
+      We identify a fundamental incompatibility between the goals of
+      accuracy, trust, and human-level reasoning in artificial intelligence
+      (AI) systems, for strict mathematical definitions of these notions. We
+      define accuracy ...
+
+ 4. 0.711  Trust Modelling and Verification Using Event-B
+      cs.GT   2023-11-16
+      Trust is a crucial component in collaborative multiagent systems (MAS)
+      involving humans and autonomous AI agents. Rather than assuming trust
+      based on past system behaviours, it is important to formally verify
+      trust by mo...
+
+ 5. 0.701  Revealing AI Reasoning Increases Trust but Crowds Out Unique Human Knowledge
+      cs.HC   2025-11-06
+      Effective human-AI collaboration requires humans to accurately gauge
+      AI capabilities and calibrate their trust accordingly. Humans often
+      have context-dependent private information, referred to as Unique
+      Human Knowledge (...
+
+
+==============================================================================
+KEYWORD SEARCH — papers containing all of: trust, what, model, says, about, reasoning
+==============================================================================
+  (nothing found)
+
+  keyword search found 0 papers containing every query word; semantic search ranked all 645872 by meaning.

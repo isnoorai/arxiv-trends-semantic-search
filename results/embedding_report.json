@@ -1,0 +1,8 @@
+{
+  "method": "word2vec",
+  "papers": 645872,
+  "dimensions": 200,
+  "seconds": 879.5,
+  "per_second": 734.3,
+  "device": "cpu"
+}

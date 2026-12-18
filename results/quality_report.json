@@ -1,0 +1,12 @@
+{
+  "fraction": 1.0,
+  "executors": 4,
+  "raw_records": 682154,
+  "distinct_ids": 682154,
+  "duplicate_rows": 0,
+  "created_before_study_period": 36282,
+  "empty_title_or_abstract": 0,
+  "clean_records": 645872,
+  "study_period": "2022-01-01 .. 2026-10-31",
+  "seconds": 24.8
+}
